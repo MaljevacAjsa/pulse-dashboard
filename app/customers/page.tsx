@@ -5,7 +5,7 @@ import Sidebar from "@/components/Sidebar";
 import Link from "next/link";
 
 interface Customer {
-  id: number;
+  id: string;
   name: string;
   email: string;
   company: string;
@@ -15,78 +15,14 @@ interface Customer {
   joined: string;
 }
 
-const initialCustomers: Customer[] = [
-  {
-    id: 1,
-    name: "Olivia Rhye",
-    email: "olivia@example.com",
-    company: "Orbit Studio",
-    totalSpent: 2450,
-    orders: 12,
-    status: "Active",
-    joined: "Oct 12, 2026",
-  },
-  {
-    id: 2,
-    name: "Phoenix Baker",
-    email: "phoenix@example.com",
-    company: "Baker Design",
-    totalSpent: 1820,
-    orders: 8,
-    status: "Active",
-    joined: "Oct 08, 2026",
-  },
-  {
-    id: 3,
-    name: "Lana Steiner",
-    email: "lana@example.com",
-    company: "Steiner Creative",
-    totalSpent: 980,
-    orders: 5,
-    status: "Inactive",
-    joined: "Sep 29, 2026",
-  },
-  {
-    id: 4,
-    name: "Demi Wilkinson",
-    email: "demi@example.com",
-    company: "Wilkinson Co.",
-    totalSpent: 3240,
-    orders: 16,
-    status: "Active",
-    joined: "Sep 21, 2026",
-  },
-  {
-    id: 5,
-    name: "Candice Wu",
-    email: "candice@example.com",
-    company: "Wu Enterprises",
-    totalSpent: 760,
-    orders: 3,
-    status: "Inactive",
-    joined: "Sep 15, 2026",
-  },
-  {
-    id: 6,
-    name: "Natali Craig",
-    email: "natali@example.com",
-    company: "Craig Media",
-    totalSpent: 1560,
-    orders: 7,
-    status: "Active",
-    joined: "Sep 10, 2026",
-  },
-];
-
 export default function CustomersPage() {
-  const [customers, setCustomers] = useState<Customer[]>(initialCustomers);
-  const [isLoaded, setIsLoaded] = useState(false);
+  const [customers, setCustomers] = useState<Customer[]>([]);
 
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("All");
 
   const [isModalOpen, setIsModalOpen] = useState(false);
-  const [editingCustomerId, setEditingCustomerId] = useState<number | null>(
+  const [editingCustomerId, setEditingCustomerId] = useState<string | null>(
     null,
   );
 
@@ -94,31 +30,25 @@ export default function CustomersPage() {
   const [email, setEmail] = useState("");
   const [company, setCompany] = useState("");
 
-  useEffect(() => {
-    const savedCustomers = localStorage.getItem("pulse-customers");
+  async function loadCustomers() {
+    try {
+      const response = await fetch("/api/customers");
 
-    if (savedCustomers) {
-      try {
-        const parsedCustomers: unknown = JSON.parse(savedCustomers);
-
-        if (Array.isArray(parsedCustomers)) {
-          setCustomers(parsedCustomers as Customer[]);
-        }
-      } catch (error) {
-        console.error("Failed to load customers:", error);
+      if (!response.ok) {
+        throw new Error("Failed to load customers.");
       }
-    }
 
-    setIsLoaded(true);
+      const data = await response.json();
+      setCustomers(data);
+    } catch (error) {
+      console.error("Error loading customers:", error);
+    }
+  }
+
+  useEffect(() => {
+    loadCustomers();
   }, []);
 
-  useEffect(() => {
-    if (!isLoaded) return;
-
-    localStorage.setItem("pulse-customers", JSON.stringify(customers));
-  }, [customers, isLoaded]);
-
-  // Search and filter customers
   const filteredCustomers = useMemo(() => {
     return customers.filter((customer) => {
       const matchesSearch =
@@ -132,7 +62,6 @@ export default function CustomersPage() {
       return matchesSearch && matchesStatus;
     });
   }, [customers, search, statusFilter]);
-
   // Calculate statistics
   const activeCustomers = customers.filter(
     (customer) => customer.status === "Active",
@@ -143,48 +72,68 @@ export default function CustomersPage() {
     0,
   );
 
-  // Add or update customer
-  function handleAddCustomer(event: React.FormEvent<HTMLFormElement>) {
+  // Add or update customerasync function handleAddCustomer(event: React.FormEvent<HTMLFormElement>) {
+
+  async function handleAddCustomer(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
-    if (editingCustomerId !== null) {
-      setCustomers((previousCustomers) =>
-        previousCustomers.map((customer) =>
-          customer.id === editingCustomerId
-            ? {
-                ...customer,
-                name: name.trim(),
-                email: email.trim(),
-                company: company.trim() || "Independent",
-              }
-            : customer,
-        ),
+    const customerData = {
+      name: name.trim(),
+      email: email.trim(),
+      company: company.trim() || "Independent",
+    };
+
+    try {
+      const response = await fetch(
+        editingCustomerId
+          ? `/api/customers/${editingCustomerId}`
+          : "/api/customers",
+        {
+          method: editingCustomerId ? "PUT" : "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify(customerData),
+        },
       );
-    } else {
-      const newCustomer: Customer = {
-        id:
-          customers.length > 0
-            ? Math.max(...customers.map((customer) => customer.id)) + 1
-            : 1,
-        name: name.trim(),
-        email: email.trim(),
-        company: company.trim() || "Independent",
-        totalSpent: 0,
-        orders: 0,
-        status: "Active",
-        joined: new Date().toLocaleDateString("en-US", {
-          month: "short",
-          day: "2-digit",
-          year: "numeric",
-        }),
-      };
 
-      setCustomers((previousCustomers) => [newCustomer, ...previousCustomers]);
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.error || "Failed to save customer.");
+      }
+
+      await loadCustomers();
+      resetForm();
+    } catch (error) {
+      alert(error instanceof Error ? error.message : "Something went wrong.");
     }
-
-    resetForm();
   }
 
+  // Delete customer
+  async function handleDeleteCustomer(id: string) {
+    const confirmed = window.confirm(
+      "Are you sure you want to delete this customer?",
+    );
+
+    if (!confirmed) return;
+
+    try {
+      const response = await fetch(`/api/customers/${id}`, {
+        method: "DELETE",
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.error || "Failed to delete customer.");
+      }
+
+      await loadCustomers();
+    } catch (error) {
+      alert(error instanceof Error ? error.message : "Something went wrong.");
+    }
+  }
   // Reset form
   function resetForm() {
     setName("");
@@ -201,19 +150,6 @@ export default function CustomersPage() {
     setEmail(customer.email);
     setCompany(customer.company);
     setIsModalOpen(true);
-  }
-
-  // Delete customer
-  function handleDeleteCustomer(id: number) {
-    const confirmed = window.confirm(
-      "Are you sure you want to delete this customer?",
-    );
-
-    if (!confirmed) return;
-
-    setCustomers((previousCustomers) =>
-      previousCustomers.filter((customer) => customer.id !== id),
-    );
   }
 
   return (
@@ -324,6 +260,7 @@ export default function CustomersPage() {
                     <th className="px-6 py-4 font-medium">Status</th>
                     <th className="px-6 py-4 font-medium">Joined</th>
                     <th className="px-6 py-4 font-medium">Actions</th>
+                    <th className="px-6 py-4 font-medium">Profile</th>
                   </tr>
                 </thead>
 
@@ -400,7 +337,7 @@ export default function CustomersPage() {
                   {filteredCustomers.length === 0 && (
                     <tr>
                       <td
-                        colSpan={7}
+                        colSpan={8}
                         className="px-6 py-12 text-center text-gray-500"
                       >
                         No customers found. Try changing your search or filter.
