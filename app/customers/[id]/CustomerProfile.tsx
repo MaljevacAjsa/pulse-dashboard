@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 
 interface Customer {
-  id: number;
+  id: string;
   name: string;
   email: string;
   company: string;
@@ -19,24 +19,28 @@ export default function CustomerProfile({ id }: { id: string }) {
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
-    const savedCustomers = localStorage.getItem("pulse-customers");
-
-    if (savedCustomers) {
+    async function loadCustomer() {
       try {
-        const parsedCustomers: Customer[] = JSON.parse(savedCustomers);
+        const response = await fetch("/api/customers");
 
-        const foundCustomer = parsedCustomers.find(
-          (item) => item.id === Number(id),
-        );
+        if (!response.ok) {
+          throw new Error("Failed to load customers.");
+        }
+
+        const customers: Customer[] = await response.json();
+
+        const foundCustomer = customers.find((item) => item.id === id);
 
         setCustomer(foundCustomer ?? null);
       } catch (error) {
         console.error("Failed to load customer:", error);
         setCustomer(null);
+      } finally {
+        setIsLoading(false);
       }
     }
 
-    setIsLoading(false);
+    loadCustomer();
   }, [id]);
 
   if (isLoading) {
@@ -49,7 +53,7 @@ export default function CustomerProfile({ id }: { id: string }) {
 
   if (!customer) {
     return (
-      <main className="flex min-h-screen flex-col bg-[#F8F8FC] md:flex-row">
+      <main className="flex min-h-screen flex-col bg-[#F8F8FC] p-8">
         <h1 className="text-2xl font-bold text-gray-900">Customer not found</h1>
 
         <Link
