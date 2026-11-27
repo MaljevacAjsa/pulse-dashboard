@@ -20,24 +20,37 @@ export default function SettingsPage() {
   const [isLoaded, setIsLoaded] = useState(false);
 
   useEffect(() => {
-    const savedSettings = localStorage.getItem("pulse-settings");
+    let isActive = true;
 
-    if (savedSettings) {
+    async function loadSettings() {
       try {
-        const parsedSettings: Settings = JSON.parse(savedSettings);
+        const savedSettings = localStorage.getItem("pulse-settings");
 
-        setSettings({
-          ...defaultSettings,
-          ...parsedSettings,
-        });
+        if (savedSettings) {
+          const parsedSettings: Settings = JSON.parse(savedSettings);
+
+          if (isActive) {
+            setSettings({
+              ...defaultSettings,
+              ...parsedSettings,
+            });
+          }
+        }
       } catch (error) {
         console.error("Failed to load settings:", error);
+      } finally {
+        if (isActive) {
+          setIsLoaded(true);
+        }
       }
     }
 
-    setIsLoaded(true);
-  }, []);
+    void loadSettings();
 
+    return () => {
+      isActive = false;
+    };
+  }, []);
   useEffect(() => {
     if (!isLoaded) return;
 

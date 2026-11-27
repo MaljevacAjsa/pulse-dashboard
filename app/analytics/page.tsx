@@ -8,28 +8,51 @@ import type { Transaction } from "@/lib/transactions";
 export default function AnalyticsPage() {
   const [transactionList, setTransactionList] = useState<Transaction[]>([]);
   const [isLoaded, setIsLoaded] = useState(false);
+  const [loadError, setLoadError] = useState("");
   const [currentDate, setCurrentDate] = useState<Date | null>(null);
 
   const [selectedPeriod, setSelectedPeriod] = useState<
     "7days" | "30days" | "12months"
   >("12months");
 
+  // Load transactions from the database through the API.
   useEffect(() => {
-    const savedTransactions = localStorage.getItem("pulse-transactions");
+    let isActive = true;
 
-    if (savedTransactions) {
+    async function loadTransactions() {
       try {
-        const parsedTransactions: Transaction[] = JSON.parse(savedTransactions);
+        const response = await fetch("/api/transactions");
 
-        if (Array.isArray(parsedTransactions)) {
-          setTransactionList(parsedTransactions);
+        if (!response.ok) {
+          throw new Error("Failed to load transactions.");
+        }
+
+        const data: Transaction[] = await response.json();
+
+        if (!Array.isArray(data)) {
+          throw new Error("Invalid transaction data.");
+        }
+
+        if (isActive) {
+          setTransactionList(data);
         }
       } catch {
-        console.error("Could not load saved transactions.");
+        if (isActive) {
+          setLoadError("Could not load analytics data. Please try again.");
+        }
+      } finally {
+        if (isActive) {
+          setCurrentDate(new Date());
+          setIsLoaded(true);
+        }
       }
     }
-    setCurrentDate(new Date());
-    setIsLoaded(true);
+
+    void loadTransactions();
+
+    return () => {
+      isActive = false;
+    };
   }, []);
 
   // Filter transactions according to the selected period.
@@ -182,13 +205,6 @@ export default function AnalyticsPage() {
   const bestPeriodLabel =
     selectedPeriod === "12months" ? "Best Month" : "Best Day";
 
-  if (!isLoaded) {
-    return (
-      <div className="flex min-h-screen items-center justify-center bg-[#F6F5F8]">
-        <p className="text-sm text-gray-500">Loading analytics...</p>
-      </div>
-    );
-  }
   const handleExportAnalytics = () => {
     const headers = [
       "Transaction ID",
@@ -233,6 +249,23 @@ export default function AnalyticsPage() {
 
     URL.revokeObjectURL(url);
   };
+
+  if (!isLoaded) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-[#F6F5F8]">
+        <p className="text-sm text-gray-500">Loading analytics...</p>
+      </div>
+    );
+  }
+
+  if (loadError) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-[#F6F5F8]">
+        <p className="text-sm text-red-600">{loadError}</p>
+      </div>
+    );
+  }
+
   return (
     <div className="flex min-h-screen flex-col bg-[#F8F8FC] md:flex-row">
       <Sidebar />
@@ -240,10 +273,12 @@ export default function AnalyticsPage() {
       <main className="flex-1 p-6 md:p-10">
         <header className="mb-8">
           <p className="text-sm text-gray-500">Business performance</p>
+
           <div className="flex items-center justify-between">
             <h1 className="mt-1 text-3xl font-semibold text-[#22232D]">
               Analytics
             </h1>
+
             <button
               onClick={handleExportAnalytics}
               className="rounded-lg bg-[#542025] px-5 py-3 text-sm font-medium text-white transition hover:bg-[#6b2c33]"

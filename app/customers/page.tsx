@@ -46,7 +46,31 @@ export default function CustomersPage() {
   }
 
   useEffect(() => {
-    loadCustomers();
+    let isActive = true;
+
+    async function fetchCustomers() {
+      try {
+        const response = await fetch("/api/customers");
+
+        if (!response.ok) {
+          throw new Error("Failed to load customers.");
+        }
+
+        const data = await response.json();
+
+        if (isActive) {
+          setCustomers(data);
+        }
+      } catch (error) {
+        console.error("Error loading customers:", error);
+      }
+    }
+
+    void fetchCustomers();
+
+    return () => {
+      isActive = false;
+    };
   }, []);
 
   const filteredCustomers = useMemo(() => {

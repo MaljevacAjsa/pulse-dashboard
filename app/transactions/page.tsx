@@ -48,16 +48,73 @@ export default function TransactionsPage() {
     }
   }, []);
   useEffect(() => {
-    loadTransactions();
-  }, [loadTransactions]);
+    let isActive = true;
+
+    async function fetchTransactions() {
+      try {
+        const response = await fetch("/api/transactions");
+
+        if (!response.ok) {
+          throw new Error("Failed to load transactions.");
+        }
+
+        const data: Transaction[] = await response.json();
+
+        if (isActive) {
+          setTransactionList(data);
+        }
+      } catch (error) {
+        console.error("Error loading transactions:", error);
+      }
+    }
+
+    void fetchTransactions();
+
+    return () => {
+      isActive = false;
+    };
+  }, []);
+
   useEffect(() => {
-    loadCustomers();
-  }, [loadCustomers]);
-  const [search, setSearch] = useState("");
-  const [status, setStatus] = useState("All");
-  useEffect(() => {
+    let isActive = true;
+
+    async function fetchCustomers() {
+      try {
+        const response = await fetch("/api/customers");
+
+        if (!response.ok) {
+          throw new Error("Failed to load customers.");
+        }
+
+        const data: Customer[] = await response.json();
+
+        if (isActive) {
+          setCustomers(data);
+        }
+      } catch (error) {
+        console.error("Error loading customers:", error);
+      }
+    }
+
+    void fetchCustomers();
+
+    return () => {
+      isActive = false;
+    };
+  }, []);
+
+  const [search, setSearchValue] = useState("");
+  const [status, setStatusValue] = useState("All");
+
+  function handleSearchChange(value: string) {
+    setSearchValue(value);
     setCurrentPage(1);
-  }, [search, status]);
+  }
+
+  function handleStatusChange(value: string) {
+    setStatusValue(value);
+    setCurrentPage(1);
+  }
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingTransaction, setEditingTransaction] =
     useState<Transaction | null>(null);
@@ -345,13 +402,13 @@ export default function TransactionsPage() {
               type="text"
               placeholder="Search by customer, ID or payment method..."
               value={search}
-              onChange={(event) => setSearch(event.target.value)}
+              onChange={(event) => handleSearchChange(event.target.value)}
               className="w-full rounded-xl border border-gray-200 px-4 py-3 text-sm outline-none transition focus:border-violet-400"
             />
 
             <select
               value={status}
-              onChange={(event) => setStatus(event.target.value)}
+              onChange={(event) => handleStatusChange(event.target.value)}
               className="rounded-xl border border-gray-200 px-4 py-3 text-sm outline-none focus:border-violet-400"
             >
               <option value="All">All statuses</option>

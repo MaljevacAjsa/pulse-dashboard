@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { Suspense, useState } from "react";
 
 const navigationItems = [
@@ -44,6 +44,30 @@ function SidebarNavigation({ onNavigate }: { onNavigate?: () => void }) {
 
 export default function Sidebar() {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const [isLoggingOut, setIsLoggingOut] = useState(false);
+  const router = useRouter();
+
+  async function handleLogout() {
+    if (isLoggingOut) return;
+
+    setIsLoggingOut(true);
+
+    try {
+      const response = await fetch("/api/auth/logout", {
+        method: "POST",
+      });
+
+      if (!response.ok) {
+        throw new Error("Logout failed.");
+      }
+
+      router.replace("/login");
+      router.refresh();
+    } catch {
+      alert("Unable to log out. Please try again.");
+      setIsLoggingOut(false);
+    }
+  }
 
   return (
     <>
@@ -85,6 +109,16 @@ export default function Sidebar() {
               />
             </Suspense>
 
+            <button
+              type="button"
+              onClick={handleLogout}
+              disabled={isLoggingOut}
+              className="mt-5 flex w-full items-center gap-3 rounded-xl px-4 py-3 text-left text-sm font-medium text-red-300 transition hover:bg-red-400/10 disabled:opacity-50"
+            >
+              <span className="text-xl">↪</span>
+              {isLoggingOut ? "Signing out..." : "Logout"}
+            </button>
+
             <div className="mt-6 border-t border-white/10 pt-5">
               <p className="text-xs text-gray-500">Pulse Analytics</p>
               <p className="mt-1 text-sm text-gray-300">Version 1.0</p>
@@ -114,6 +148,16 @@ export default function Sidebar() {
         >
           <SidebarNavigation />
         </Suspense>
+
+        <button
+          type="button"
+          onClick={handleLogout}
+          disabled={isLoggingOut}
+          className="mt-6 flex items-center gap-3 rounded-xl px-4 py-3 text-left text-sm font-medium text-red-300 transition hover:bg-red-400/10 disabled:opacity-50"
+        >
+          <span className="text-xl">↪</span>
+          {isLoggingOut ? "Signing out..." : "Logout"}
+        </button>
 
         <div className="mt-auto border-t border-white/10 pt-6">
           <p className="text-xs text-gray-500">Pulse Analytics</p>
