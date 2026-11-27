@@ -1,66 +1,75 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Sidebar from "@/components/Sidebar";
 import Link from "next/link";
-import {
-  transactions as initialTransactions,
-  type Transaction,
-} from "@/lib/transactions";
+import type { Transaction } from "@/lib/transactions";
+
+type Customer = {
+  id: string;
+  name: string;
+};
 
 export default function TransactionsPage() {
-  const [transactionList, setTransactionList] =
-    useState<Transaction[]>(initialTransactions);
+  const [transactionList, setTransactionList] = useState<Transaction[]>([]);
+  const [customers, setCustomers] = useState<Customer[]>([]);
+  const [customerId, setCustomerId] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
-  const [isLoaded, setIsLoaded] = useState(false);
+
   const [sortBy, setSortBy] = useState<
     "newest" | "oldest" | "highest" | "lowest"
   >("newest");
-  useEffect(() => {
-    const savedTransactions = localStorage.getItem("pulse-transactions");
+  const loadTransactions = useCallback(async () => {
+    try {
+      const response = await fetch("/api/transactions");
 
-    if (savedTransactions) {
-      try {
-        const parsedTransactions: Transaction[] = JSON.parse(savedTransactions);
-
-        if (Array.isArray(parsedTransactions)) {
-          setTransactionList(parsedTransactions);
-        }
-      } catch {
-        console.error("Could not load saved transactions.");
+      if (!response.ok) {
+        throw new Error("Failed to load transactions.");
       }
-    }
 
-    setIsLoaded(true);
+      const data: Transaction[] = await response.json();
+      setTransactionList(data);
+    } catch (error) {
+      console.error("Error loading transactions:", error);
+    }
   }, []);
+  const loadCustomers = useCallback(async () => {
+    try {
+      const response = await fetch("/api/customers");
 
-  useEffect(() => {
-    if (isLoaded) {
-      localStorage.setItem(
-        "pulse-transactions",
-        JSON.stringify(transactionList),
-      );
+      if (!response.ok) {
+        throw new Error("Failed to load customers.");
+      }
+
+      const data: Customer[] = await response.json();
+      setCustomers(data);
+    } catch (error) {
+      console.error("Error loading customers:", error);
     }
-  }, [transactionList, isLoaded]);
+  }, []);
+  useEffect(() => {
+    loadTransactions();
+  }, [loadTransactions]);
+  useEffect(() => {
+    loadCustomers();
+  }, [loadCustomers]);
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("All");
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [search, status]);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingTransaction, setEditingTransaction] =
     useState<Transaction | null>(null);
-  const [customer, setCustomer] = useState("");
+
   const [amount, setAmount] = useState("");
   const [method, setMethod] = useState("Credit Card");
   const [transactionStatus, setTransactionStatus] =
     useState<Transaction["status"]>("Completed");
 
-  function handleSaveTransaction() {
-    if (!customer.trim()) {
-      alert("Please enter the customer name.");
-      return;
-    }
-
-    if (customer.trim().length < 2) {
-      alert("Customer name must contain at least 2 characters.");
+  async function handleSaveTransaction() {
+    if (!customerId) {
+      alert("Please select a customer.");
       return;
     }
 
@@ -74,60 +83,77 @@ export default function TransactionsPage() {
       return;
     }
 
-    if (editingTransaction) {
-      setTransactionList((previous) =>
-        previous.map((transaction) =>
-          transaction.id === editingTransaction.id
-            ? {
-                ...transaction,
-                customer: customer.trim(),
-                amount: Number(amount),
-                method,
-                status: transactionStatus,
-              }
-            : transaction,
-        ),
+    const transactionData = {
+      customerId,
+      amount: Number(amount),
+      method,
+      status: transactionStatus,
+    };
+
+    try {
+      const response = await fetch(
+        editingTransaction
+          ? `/api/transactions/${editingTransaction.id}`
+          : "/api/transactions",
+        {
+          method: editingTransaction ? "PUT" : "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify(transactionData),
+        },
       );
-    } else {
-      const newTransaction: Transaction = {
-        id: `TRX-${Date.now()}`,
-        customer: customer.trim(),
-        date: new Date().toISOString().split("T")[0],
-        amount: Number(amount),
-        method,
-        status: transactionStatus,
-      };
 
-      setTransactionList((previous) => [newTransaction, ...previous]);
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.error || "Failed to save transaction.");
+      }
+
+      await loadTransactions();
+      await loadCustomers();
+      setCustomerId("");
+      setAmount("");
+      setMethod("Credit Card");
+      setTransactionStatus("Completed");
+      setEditingTransaction(null);
+      setIsModalOpen(false);
+    } catch (error) {
+      alert(error instanceof Error ? error.message : "Something went wrong.");
     }
-
-    setCustomer("");
-    setAmount("");
-    setMethod("Credit Card");
-    setTransactionStatus("Completed");
-    setEditingTransaction(null);
-    setIsModalOpen(false);
   }
 
   function handleEditTransaction(transaction: Transaction) {
     setEditingTransaction(transaction);
-    setCustomer(transaction.customer);
+    setCustomerId(transaction.customerId);
     setAmount(String(transaction.amount));
     setMethod(transaction.method);
     setTransactionStatus(transaction.status);
     setIsModalOpen(true);
   }
-
-  function handleDeleteTransaction(id: string) {
+  async function handleDeleteTransaction(id: string) {
     const confirmed = window.confirm(
       "Are you sure you want to delete this transaction?",
     );
 
     if (!confirmed) return;
 
-    setTransactionList((previous) =>
-      previous.filter((transaction) => transaction.id !== id),
-    );
+    try {
+      const response = await fetch(`/api/transactions/${id}`, {
+        method: "DELETE",
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.error || "Failed to delete transaction.");
+      }
+
+      await loadTransactions();
+      await loadCustomers();
+    } catch (error) {
+      alert(error instanceof Error ? error.message : "Something went wrong.");
+    }
   }
   function handleExportCSV() {
     const headers = [
@@ -139,7 +165,7 @@ export default function TransactionsPage() {
       "Status",
     ];
 
-    const rows = paginatedTransactions.map((transaction) => [
+    const rows = sortedTransactions.map((transaction) => [
       transaction.id,
       transaction.customer,
       transaction.date,
@@ -296,7 +322,7 @@ export default function TransactionsPage() {
             <button
               onClick={() => {
                 setEditingTransaction(null);
-                setCustomer("");
+                setCustomerId("");
                 setAmount("");
                 setMethod("Credit Card");
                 setTransactionStatus("Completed");
@@ -464,14 +490,22 @@ export default function TransactionsPage() {
               <div className="space-y-4">
                 <div>
                   <label className="mb-2 block text-sm font-medium text-gray-600">
-                    Customer name
+                    Customer
                   </label>
-                  <input
-                    value={customer}
-                    onChange={(event) => setCustomer(event.target.value)}
-                    placeholder="Enter customer name"
+
+                  <select
+                    value={customerId}
+                    onChange={(event) => setCustomerId(event.target.value)}
                     className="w-full rounded-xl border border-gray-200 px-4 py-3 text-sm outline-none focus:border-violet-400"
-                  />
+                  >
+                    <option value="">Select a customer</option>
+
+                    {customers.map((customer) => (
+                      <option key={customer.id} value={customer.id}>
+                        {customer.name}
+                      </option>
+                    ))}
+                  </select>
                 </div>
 
                 <div>
