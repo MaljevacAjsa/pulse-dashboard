@@ -10,22 +10,25 @@ export default function TransactionDetails({ id }: { id: string }) {
   const [isLoaded, setIsLoaded] = useState(false);
 
   useEffect(() => {
-    const saved = localStorage.getItem("pulse-transactions");
-
-    if (saved) {
+    async function loadTransaction() {
       try {
-        const parsed: Transaction[] = JSON.parse(saved);
+        const response = await fetch(`/api/transactions/${id}`);
 
-        if (Array.isArray(parsed)) {
-          const found = parsed.find((item) => item.id === id);
-          setTransaction(found ?? null);
+        if (!response.ok) {
+          throw new Error("Failed to load transaction.");
         }
-      } catch {
-        console.error("Could not load transaction.");
+
+        const data: Transaction = await response.json();
+        setTransaction(data);
+      } catch (error) {
+        console.error("Error loading transaction:", error);
+        setTransaction(null);
+      } finally {
+        setIsLoaded(true);
       }
     }
 
-    setIsLoaded(true);
+    loadTransaction();
   }, [id]);
 
   if (!isLoaded) {
